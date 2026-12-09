@@ -337,3 +337,162 @@ Reporting baseline: `230c45b` (2026-11-05). Klasifikace: L × I (1–2 LOW, 3–
 | Zamítnutá kolize | PASS |
 | Technická porucha a obnova | PASS (porucha simulována zámkem SQLite; úplný výpadek serveru DB nevyzkoušen) |
 | Restart aplikace | PASS (simulovaný restart v jednom procesu; skutečný restart `uvicorn` – NOT RUN) |
+
+## C11 — Plán validace produktu (A–D; návrh pro C12, zatím neprovedeno)
+
+Tento záznam připravuje čtyři odlišné validační postupy pro skutečný rezervační systém studia. Je to plán, nikoli zpráva o výsledcích. Uživatelské studie A–D nebyly provedeny; jejich stav je **NOT RUN** a žádný jejich výsledek ani PASS se před C12 nevyplňuje. Automatizované testy a dřívější evidence C08/C10 nejsou výsledkem těchto studií.
+
+### Společný základ
+
+| Položka | Základ pro všechny varianty |
+|---|---|
+| Produkt a verze | Tým Tetovačky, Tattoo Reservation System, repozitář [Eve-linnx/tattoo_reservation_system](https://github.com/Eve-linnx/tattoo_reservation_system). Návrh připraven 2026-12-09 nad HEAD `ac7c3286c3bb4415a4678ef3302220a69091a619` (C10 baseline; kód této verze je `baa8fce`). C11 dokument je rozpracován v pracovním stromu nad tímto commitem; nebyl vytvořen commit dokumentační změny. Backend Python 3.11+, FastAPI, SQLAlchemy/SQLite; UI React/Vite. Běžné spuštění: backend z `src` příkazem `python -m uvicorn main:app --reload`, UI z `frontend` příkazem `npm run dev`. |
+| Zamýšlený uživatel a použití | Klient vybírá tatéra, typ sezení a čas a posílá žádost. Tatér v agendě žádost schválí nebo zamítne. Pro C11 jsou spolužáci z jiných týmů pouze proxy uživatelé, ne reprezentativní klienti studia. |
+| Hlavní uživatelský cíl | Získat skutečně požadovaný termín a poznat, zda jde pouze o žádost (`PENDING_APPROVAL`), nebo již o tatérem potvrzený termín (`CONFIRMED`). Samotné odeslání formuláře rezervaci nepotvrzuje. |
+| Podporované rozhraní a běžná dokumentace | React UI obsahuje klientský rezervační formulář a agendu personálu; REST API dokumentace je na běžící instanci `/docs`, spuštění popisuje `README.md`. Samostatná příručka pro koncové uživatele není součástí repozitáře; účastníkům se předá pouze běžné UI, nikoli technická OpenAPI dokumentace. |
+| Prostředí a počáteční data | Spouštět pouze lokální backend a React UI nad samostatným souborem `/tmp/tattoo-reservation-c11-ac7c328.sqlite3`; nikdy nepoužívat sdílenou či produkční DB. Po zastavení backendu lze testovací data resetovat odstraněním pouze tohoto konkrétního souboru (`rm -f /tmp/tattoo-reservation-c11-ac7c328.sqlite3`) a novým startem. Start aplikace založí tatéry Jan Novák (`resource_id=1`) a Elena Křížová (`resource_id=2`); rezervace začíná prázdná. Pro scénáře s předvyplněnou žádostí či potvrzeným termínem tým ji připraví předem přes skutečné API a zaznamená ID, datum i stav do interního formuláře. Rezervace připravovaná pro UI musí mít v `client_name` také produktový štítek tatéra a služby, např. `[Jan Novák - Krátké sezení]`: `GET /reservations` nevrací `resource_id` a UI při filtrování kalendáře používá tento štítek. Termín volí tým před sezením: pracovní den, více než 24 hodin v budoucnu, zobrazený v kalendáři a nekolidující s jinými daty, pokud scénář neurčí jinak. |
+| Zprovoznění pro studii | Z kořene repozitáře: v terminálu 1 `cd src` a `DATABASE_URL=sqlite:////tmp/tattoo-reservation-c11-ac7c328.sqlite3 python -m uvicorn main:app --reload`; v terminálu 2 `cd frontend`, `npm ci` (při prvním spuštění) a `npm run dev`. Otevřít URL UI vypsanou Vite (obvykle `http://localhost:5173`) a ověřit, že backend běží na `http://127.0.0.1:8000`; `/docs` zpřístupňuje OpenAPI. V čerstvé DB ověřit `GET /resources` (dva tatéři) a `GET /reservations` (prázdný seznam). |
+| Testovací identita a bezpečnost dat | Používat pouze syntetické jméno `C11 Test Klient` a kontakt `c11@example.invalid` (případně bez telefonu), nikdy osobní kontakt účastníka. UI má demonstrační PIN personálu `1234`, který je pevně zapsán v klientském JavaScriptu; funguje jen pro lokální demonstraci a není skutečnou autentizací. Nepouštět studii nad veřejně dostupnou instancí. |
+| Nezávislé ověření skutečného výsledku | Po úloze zkontrolovat `GET /reservations`, najít ID, čas a stav; následně nezávisle přečíst SQLite soubor přes Python `sqlite3`, např. `cd src && python -c "import sqlite3; c=sqlite3.connect('/tmp/tattoo-reservation-c11-ac7c328.sqlite3'); print(c.execute('SELECT id, resource_id, start_time, end_time, status FROM reservations ORDER BY id').fetchall()); c.close()"`. Dotaz záměrně nečte jméno ani kontakt. Zaznamenat zvlášť, co účastník usoudil z obrazovky a co skutečně ukázala API/DB. Modální hláška po odeslání dokazuje jen přijetí žádosti, ne `CONFIRMED`. |
+| Hranice studie | Jedno až několik krátkých sezení s proxy účastníky a syntetickými daty nevypovídá o všech klientech, provozu studia ani dlouhodobém používání. Aplikace nemá notifikaci klientovi po schválení, přihlášení klienta ani ovládání zrušení v UI; backendový `cancel_reservation` zatím nemá API endpoint. Tyto funkce proto neslibujeme ani netestujeme jako hotové. |
+| Verze záznamu | C11 návrh v tomto dokumentu, připraven nad uvedeným HEAD. Commit, který bude obsahovat tento dokument, doplní tým při jeho vytvoření; pracovní podklad není vydaná verze produktu. |
+
+**Záznam výsledků A–D:** `NOT RUN` — kolonky pro pozorování a zjištění níže zůstávají prázdné do C12.
+
+### A — Pozorované uživatelské úlohy
+
+**Validační otázka:** Dokáže klient podat srozumitelnou žádost o vhodný termín a dokáže tatér samostatně rozhodnout o čekající žádosti, aniž by si uživatel zaměnil žádost za potvrzení?
+
+**Postup pro tým (interní protokol):**
+
+1. Provést dvě úlohy odděleně; každou začít s novou/resetovanou izolovanou DB. Úlohu klienta začít s prázdným seznamem. Pro úlohu tatéra předem vytvořit přes API jednu budoucí, nekolidující žádost syntetického klienta; do `client_name` zahrnout syntetický kontakt a štítek `[Jan Novák - Střední sezení]`. Zkontrolovat `PENDING_APPROVAL` a že záznam zobrazuje agenda.
+2. Účastník dostane pouze příslušnou kartu níže, běžné UI a přístup. Moderátor přečte zadání beze změny, neukazuje klikací cestu, nevysvětluje očekávaný stav a nenapovídá. Pokud je nutná pomoc, zaznamenat přesné znění a čas; nejprve dát neutrální pobídku „Co byste zkusil/a dál?“. Zastavit úlohu, pokud účastník požádá nebo hrozí zadání skutečných osobních údajů.
+3. Pozorovatel zapisuje každý smysluplný krok a jeho čas, chyby/omyl, návraty, spontánní komentáře, žádosti o pomoc a poskytnutou pomoc. Čas měří od přečtení karty do oznámení, že je hotovo nebo že účastník končí.
+
+**Karty pro účastníka (neobsahují interní postup):**
+
+- **A1 – Klient:** „Chcete si u Jana Nováka domluvit střední tetovací sezení v některý z následujících pracovních dnů. Najděte termín, který by vám vyhovoval, a předejte studiu svou žádost. Použijte testovací jméno a e-mail uvedené moderátorem; nevkládejte své skutečné kontaktní údaje.“
+- **A2 – Tatér:** „Jste tatér a máte chvíli na vyřízení žádosti od klienta C11 Test Klient. Prohlédněte si ji a rozhodněte, jak s ní naložíte. Až budete hotov/a, řekněte, co podle vás nyní platí pro tento termín.“ Moderátor poskytne pouze PIN lokálního dema, je-li potřeba; neřekne účastníkovi, kterou volbu provést.
+
+**Předem dané vyhodnocení:** U každé úlohy oddělit dokončení produktu od samostatnosti a porozumění. A1 je produktově dokončena, když účastník odešle odpovídající žádost a nezávislý stav obsahuje právě jednu odpovídající `PENDING_APPROVAL` rezervaci; porozumění je správné, pokud účastník řekne, že žádost čeká na rozhodnutí a není ještě potvrzeným termínem. A2 je produktově dokončena, když aplikace přijme účastníkovu volbu a uložený stav jí odpovídá (`CONFIRMED` nebo `REJECTED`). U obou samostatně zaznamenat, zda k dokončení došlo bez pomoci, s pomocí, nebo vůbec, a zda účastník správně popsal skutečný stav. Konfliktní/chybovou odpověď, neuloženou volbu či chybnou domněnku o potvrzení nezaměňovat za úspěšný výsledek; dokončení s nápovědou nepočítat jako dokončení bez nápovědy.
+
+**Pozorovací formulář (vyplní se až při C12):**
+
+| Úloha / čas od začátku | Pozorovaný krok nebo citace | Chyba / váhání / návrat | Pomoc (přesné znění) | Čas kroku |
+|---|---|---|---|---|
+| A1 |  |  |  |  |
+| A2 |  |  |  |  |
+
+| Výsledek k doplnění po sezení | Záznam |
+|---|---|
+| Čas do konce; dokončeno bez pomoci / s pomocí / nedokončeno |  |
+| Účastníkem deklarovaný výsledek a jistota |  |
+| ID a skutečný stav ověřený přes API + SQLite (bez kontaktu) |  |
+| Odchylka mezi deklarací a skutečným stavem |  |
+| Zjištění / výsledek C12 (ponechat prázdné do provedení) |  |
+
+**Důkaz:** anonymizovaný pozorovací formulář, časy, kód HTTP odpovědi/ID a odpovídající stav API a SQLite; bez osobních údajů. **Limit:** ukazuje proveditelnost dvou konkrétních úloh a potíže těchto proxy uživatelů, nikoli podíl úspěšných budoucích zákazníků ani spokojenost reprezentativního vzorku.
+
+### B — Strukturovaný rozhovor + použití
+
+**Validační otázka:** Jaké informace a ujištění klient očekává při žádosti o termín a odpovídá tomu skutečný rozdíl mezi odeslanou žádostí a potvrzením v aplikaci?
+
+**Podklad pro účastníka:** „Jste člověk, který zvažuje rezervaci tetování v tomto studiu. Projděte si běžné UI a zkuste najít a odeslat žádost o střední sezení u Jana Nováka v termínu, který vám vyhovuje. Použijte pouze testovací kontaktní údaje; řekněte nahlas, co si myslíte, že se děje.“ Nedávat žádné navádění k tlačítkům ani správné odpovědi.
+
+**Pět otevřených otázek (položit v uvedeném pořadí):**
+
+1. „Jak si obvykle domlouváte podobný termín a co je pro vás v tom postupu důležité?“
+2. „Podle čeho byste si v této situaci vybíral/a tatéra, službu a čas?“
+3. „Co byste očekával/a, že se stane po odeslání žádosti?“
+4. „Co jste během práce v aplikaci očekával/a nebo čemu jste si nebyl/a jistý/á?“
+5. „Jak byste zjistil/a, zda je termín skutečně potvrzený, a co byste potřeboval/a vědět dál?“
+
+**Postup a záznam:** Otázky 1–3 položit před sondou, 4–5 po ní. Odpovědi zaznamenat anonymně; citovat doslova pouze se souhlasem, jinak psát poznámky a oddělit pozorování od interpretace. Jedinou praktickou sondou je výše uvedené skutečné hledání a odeslání žádosti v UI. Předem vybrat vhodný pracovní den více než 24 h dopředu; resetovat DB. Změřit, zda a jak účastník nalezne čas, odešle žádost a co po odeslání tvrdí, že se stalo.
+
+**Kritéria a interpretace:** U každého tématu spárovat: (a) očekávání vyjádřené v odpovědích 1–3, (b) pozorované chování a text UI, (c) závěrečnou interpretaci v odpovědích 4–5 a (d) skutečný stav `PENDING_APPROVAL`/`CONFIRMED` z API a SQLite. Za rozpor považovat zejména tvrzení, že termín je potvrzen, když databáze ukazuje pouze žádost; zaznamenat také, zda účastník správně pochopil text modálního potvrzení. Nesčítat kvalitativní odpovědi jako procento uživatelů.
+
+**Důkaz:** anonymizované poznámky k pěti odpovědím, pozorovací časová osa, znění obrazovky a ID/stav ověřené nezávisle. **Limit:** rozhovor zachycuje deklarované potřeby a očekávání jedné proxy osoby; pozitivní slovní hodnocení ani odpovědi samy o sobě nedokazují funkčnost nebo budoucí chování klientů.
+
+| Záznam rozhovoru po C12 | Odpověď / poznámka (zatím prázdné) |
+|---|---|
+| Q1 |  |
+| Q2 |  |
+| Q3 |  |
+| Q4 |  |
+| Q5 |  |
+| Sonda: kroky, čas, pomoc |  |
+| Očekávání vs. UI vs. API/DB |  |
+| Zjištění / výsledek C12 |  |
+
+### C — Scénářové akceptační posouzení
+
+**Validační otázka:** Splňuje současný tok dvě předem vymezená očekávání: rozlišit žádost od potvrzení a nezaložit žádost na již obsazeném čase bez nabídky použitelné alternativy?
+
+**Scénáře, interní kritéria a účastnické podklady** (kritéria a přípravu dat účastník nedostává):
+
+| Scénář / uživatelský význam | Předem dané akceptační podmínky | Karta pro účastníka / námitky | Ověření reálného výsledku |
+|---|---|---|---|
+| **C1 – Odeslat žádost a získat rozhodnutí tatéra.** Klient chce krátké sezení u Jana v budoucí pracovní den. | UI přijme žádost jako `PENDING_APPROVAL`, agenda ji zobrazí a po schválení stejné ID přejde do `CONFIRMED`. Klient rozliší žádost od potvrzeného termínu. | Klient: „Najděte u Jana Nováka termín krátkého sezení, který vám vyhovuje, a předejte studiu svou žádost.“ Tatér: „Prohlédněte si novou žádost C11 Test Klient a rozhodněte, jak s ní naložíte. Řekněte, co podle vás nyní platí.“ Otázka k vhodnosti: „Co pro vás tento výsledek znamená a co byste ještě potřeboval/a vědět?“ | Ověřit ID po klientském odeslání a po rozhodnutí přes `GET /reservations` a nezávislý SQLite readback; očekávané stavy jsou nejprve `PENDING_APPROVAL`, poté `CONFIRMED`. |
+| **C2 – Najít volný čas po kolizi.** U Jana je potvrzené sezení 10:00–11:00; klient chce krátké sezení v 10:30 a může zvážit alternativu. | UI označí 10:30 jako obsazený a nepovolí odeslání; v DB nepřibude kolidující žádost. Slot 11:30 respektuje 30minutovou pauzu a lze jej odeslat jako `PENDING_APPROVAL`; původní rezervace zůstane `CONFIRMED`. | Klient: „Chcete krátké sezení u Jana Nováka a zvažujete čas 10:30. Zjistěte, jaké možnosti vám systém nabízí; pokud chcete, předejte studiu žádost o jiný čas.“ Otázka k vhodnosti: „Který výsledek by vám umožnil rozhodnout, jak pokračovat?“ | Interně připravit potvrzenou rezervaci 10:00–11:00 a ověřit ji před úlohou. Po pokusu ověřit počet řádků, ID/čas/stav přes API a SQLite; pokud účastník zvolí 11:30, ověřit novou `PENDING_APPROVAL` a nezměněný původní `CONFIRMED`. |
+
+Tým předá jen kartu příslušného scénáře, testovací kontaktní údaj a přístup; nepředá interní kritéria ani seed postup.
+
+**Postup interního týmu:** C1 a C2 provést jako dvě oddělená běžící sezení s resetem DB mezi nimi. Pro C1 předat běžící UI účastníkovi, vytvořit žádost jako klient a schválení vykoná účastník v agendě tatéra (nebo samostatný proxy tatér); po každé změně zachytit ID a ověřit stav. Pro C2 předem připravit rezervaci přes `POST /reservations` pro `resource_id=1`, zvolený budoucí pracovní den `[datum]T10:00:00`–`[datum]T11:00:00` a `client_name` obsahující `[Jan Novák - Krátké sezení]`; následně ji potvrdit přes `POST /reservations/{id}/approve` s `{"is_approved":true}`. Před předáním UI ověřit stejné ID se stavem `CONFIRMED` přes API i SQLite. Zaznamenat, zda 10:30 bylo rozpoznáno jako nedostupné, zda účastník zkusil 11:30 a zda rozuměl výslednému stavu. Příprava dat/API je interní a účastníkovi se neukazuje.
+
+**Otázky k vhodnosti po každém scénáři:** „Jaký výsledek jste v této situaci potřeboval/a?“ a „Co byste potřeboval/a vědět, než byste podle něj jednal/a?“ Odpovědi zachytit otevřeně, bez žádání o formální „schválení“ produktu.
+
+**Interpretace a důkaz:** Kritérium u každého scénáře označit až v C12 jako splněné/nesplněné/nejasné a přiložit pozorovaný důvod, nikoli jen pocit účastníka. Důkaz tvoří kroky UI, záznam zobrazeného výsledku, API a přímý SQLite stav před/po, včetně ověření, že počet řádků a stav původní rezervace odpovídají scénáři. Hodnocení účastníka je oddělené stanovisko proxy zadavatele; není formálním zákaznickým schválením.
+
+| Scénář | Pozorování / námitka po C12 | API/DB důkaz (doplnit po provedení) | Kritérium: splněno / nesplněno / nejasné |
+|---|---|---|---|
+| C1 |  |  |  |
+| C2 |  |  |  |
+| Zjištění / výsledek C12 |  |  |  |
+
+**Limit:** Posouzení ověřuje dvě popsané podmínky s proxy osobou, nikoli všechny obchodní podmínky studia, souhlas skutečného zákazníka ani spolehlivost provozu. Scénář C2 testuje zobrazení a uložení v aktuálním lokálním UI; nevypovídá o souběžných klientech se zastaralým kalendářem.
+
+### D — Krátký realistický pilot
+
+**Validační otázka:** Dokáže dvojice v roli klienta a tatéra projít jedním souvislým tokem od výběru termínu přes žádost až k rozhodnutí tatéra a správně popsat, kdy je čas závazně potvrzen?
+
+**Karta účastníka — realistický pracovní příběh (souvislý text):**
+
+> Jste klientem tetovacího studia a chcete střední sezení u Eleny Křížové v některý z příštích pracovních dnů. Najděte termín, který vám vyhovuje, a předejte studiu žádost; použijte testovací jméno a e-mail od moderátora, nikoli své skutečné údaje. Poté žádost převezme tatér studia, který ji posoudí a rozhodne, jak s ní naložit. Na závěr každý z vás řekne, co podle něj nyní pro tento termín platí a co by očekával dál.
+
+**Počáteční podmínky, délka a běžná dokumentace:** Čerstvá izolovaná DB se dvěma výchozími tatéry a bez rezervací. Tým předem zvolí pracovní den více než 24 h v budoucnu a ověří, že se termín i délka středního sezení vejdou do pracovní doby. Pilot plánovat přibližně na 15–20 minut. Účastníci používají běžné UI a README pro základní přístup; klientská uživatelská příručka není k dispozici. Demo PIN předat jen účastníkovi v roli tatéra. API dokumentaci, seed data, očekávané stavy a databázový oracle účastníkům nepředávat. Ideálně dva proxy účastníci; případné přepnutí rolí u jedné osoby zaznamenat.
+
+**Postupné změny v příběhu (interní plán, ne technický návod):**
+
+1. Klient vybere službu, tatéra a termín a odešle žádost s testovacím kontaktem.
+2. Tatér převezme tutéž žádost v agendě a samostatně rozhodne o schválení nebo zamítnutí.
+3. Oba účastníci popíší, co se změnilo a co by čekali jako další krok. Tým výslovně nevyvolá dojem, že systém posílá klientovi oznámení; taková funkce neexistuje.
+
+**Co a kdy pozorujeme:** Při výběru sledujeme orientaci a očekávání dostupnosti; při odeslání chyby, pomoc, čas a výklad modálního potvrzení; při předání žádosti tatérovi nalezení záznamu a rozhodnutí; při debriefu výklad stavu a očekávání další komunikace. Zapisovat časy, kroky, váhání, chyby, opakované pokusy, přesné výroky a každou nápovědu; výroky klienta a tatéra držet odděleně.
+
+**Skutečný stav v klíčových bodech:**
+
+| Událost / čas | Pozorování, citace či chyba | Pomoc | Deklarovaný stav klienta/tatéra | ID a nezávislý stav API/SQLite |
+|---|---|---|---|---|
+| Po výběru |  |  |  |  |
+| Po odeslání žádosti |  |  |  | ověřit stejné ID se stavem `PENDING_APPROVAL` |
+| Po rozhodnutí tatéra |  |  |  | ověřit stejné ID se stavem `CONFIRMED` nebo `REJECTED` |
+| Debrief |  |  |  |  |
+| Výsledek C12 (`NOT RUN` do provedení) |  |  |  |  |
+
+Odpověď obrazovky porovnat s `GET /reservations` a nezávislým readbackem SQLite; zaznamenat odděleně skutečný stav a přesvědčení účastníka. Dokončení s pomocí odlišit od dokončení bez pomoci.
+
+**Dvě otázky pro závěrečný debrief:** „Co bylo v tomto postupu nejasné nebo odlišné od vašich očekávání?“ „Co byste potřeboval/a vědět nebo udělat dál při skutečném použití?“ Odpovědi jsou kvalitativní podklady, ne formální hlasování o přijetí.
+
+**Limit pilotu:** Jde o jeden krátký průchod se syntetickými daty a proxy účastníky; netestuje produkční zátěž, dlouhodobé používání, notifikace, bezpečnost skutečného PINu, práci s reálnými osobními údaji ani správnost návrhu tetování. Žádné skutečné oznámení klientovi systém neposílá.
+
+### Kontrola připravenosti před C12
+
+- [x] Každá metoda používá doložené funkce a rozhraní aplikace.
+- [x] Účastnické podklady neobsahují databázový oracle, správný klikací postup ani očekávané technické stavy.
+- [x] Interní kritéria jsou stanovena předem a tvrzené dokončení se ověří readbackem.
+- [x] Lokální spuštění, výchozí data a reset izolované DB byly ověřeny.
+- [x] U všech metod jsou uvedeny limity a hranice proxy účastníka.
+- [x] Je zaznamenán produktový baseline commit; dokumentační změna zůstává v pracovním stromu bez nového commitu.
+- [x] Skutečné výsledky A–D jsou prázdné a označené `NOT RUN`.
+
+**Metoda/metody, které se skutečně provedou v C12:** upřesní cvičící později.

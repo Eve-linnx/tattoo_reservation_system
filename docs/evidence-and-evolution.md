@@ -274,3 +274,66 @@ Reporting baseline: `230c45b` (2026-11-05). Klasifikace: L × I (1–2 LOW, 3–
 | I-02 | Check Availability nemá API endpoint, frontend počítá jinak (§ N) | duplicitní pravidlo, odchylka od REQ-02 | tým | rozhodnout o CR po CP1 |
 | I-03 | Chybějící testy: `_too_close` (pauza 29 min), `end <= start`, minulost, neznámý tatér, reject větev (C06 D4) | evidence pravidel BR-04/BR-01 jen kódem | Rechbergová | doplnit unit testy |
 | I-04 | Peer reviewer CR-01 není doplněn | rozhodnutí C08 bez nezávislého review | Rechbergová | doplnit jméno a výsledek review |
+
+
+---
+
+## C10 — Provozní situace a logy
+
+**Testovaný commit:** `<DOPLNIT: git rev-parse --short HEAD po commitu změn C10>`
+**Prostředí:** lokálně, izolované soubory SQLite v `tmp_path` (testovací data, žádná produkční DB), lokální čas studia.
+**Příkaz:** `cd src && pytest -v -s test_c10_cases.py` (výpis skutečných odpovědí, stavu z DB a řádků logu).
+**Stav provedení:** `4 passed` (2026-12-09, macOS, Python 3.13.1, pytest 9.1.1). Do prostředí bylo nutné doinstalovat `httpx2` (vyžaduje ho `starlette.testclient`; jinak chyba už při importu testu) – viz poznámka níže.
+
+### Změny v kódu kvůli C10 (minimální)
+
+| Změna | Proč |
+|---|---|
+| `src/logging_config.py` – logger `tattoo` (stderr, volitelně soubor `LOG_FILE`) | v aplikaci dosud žádné logování nebylo, technická porucha by nezanechala diagnostiku |
+| `main.py`: start/stop aplikace přes `lifespan` → `app_start` / `app_stop` | restart musí být vidět v záznamech (nahradilo `@app.on_event`) |
+| `main.py`: handler `SQLAlchemyError` → ERROR `technical_failure …` + HTTP **503** | dříve neošetřené 500 bez kontextu operace; zápis se po chybě nesmí slepě opakovat |
+| `main.py`: INFO `business_rejection …` u konfliktu (create/approve) a expirace | doménové zamítnutí ≠ chyba; záznam je jen jeden řádek bez osobních údajů |
+| `main.py`: `DATABASE_URL` z prostředí, `hide_parameters=True` | testovací instance s jinou/neplatnou DB; SQL parametry (jméno klienta) se nedostanou do výjimek ani logů |
+| `main.py`: inicializace DB přesunuta z importu do startu | při nedostupné DB aplikace nespadne bez záznamu, ale zaloguje `startup_init` |
+
+### Záznam situací
+
+| Situace | Očekávaný a skutečný výsledek | Jak jste správnost ověřili | Co ukazují logy / je log potřeba? |
+|---|---|---|---|
+| Úspěšné potvrzení | **Očekáváno:** `POST /reservations` → 200 `PENDING_APPROVAL`; `POST …/approve` → 200 `CONFIRMED`. **Skutečně:** `200 {'id': 1, 'status': 'PENDING_APPROVAL', …}`, poté `200 {'id': 1, 'status': 'CONFIRMED'}` – shoda. | odpověď API + nezávislé `SELECT` přes `sqlite3`: jedna řádka `CONFIRMED` `[10:00,11:00)` | **Log není potřeba.** Test ověřuje, že aplikační log je prázdný; důkazem je odpověď a stav DB (access log serveru zaznamená požadavek a status). |
+| Zamítnutá kolize | **Očekáváno:** `approve` překrývající se žádosti B2 → 400 „čas už je obsazen“; B1 `CONFIRMED`, B2 stále `PENDING_APPROVAL`; nové překrývající `create` → 400 a nic se neuloží. **Skutečně:** approve → `400 {'detail': 'Rezervaci nelze schválit, čas už je obsazen.'}`; stav `[(1,'10:00','11:00','CONFIRMED'), (2,'10:30','11:30','PENDING_APPROVAL')]`; create → `400 {'detail': 'Rezervace se překrývá s existující rezervací id=1.'}`, počet řádků v DB beze změny – shoda. | odpověď API + `SELECT` přes `sqlite3` po zamítnutí (stav beze změny, 2 řádky) | **Ano, jeden INFO řádek** `business_rejection operation=… reason=conflict …`. Důvod: odpověď vidí jen klient, ale tatér/provozovatel chce zpětně vědět, že došlo k pokusu o double booking. Úroveň INFO (ne WARNING/ERROR), protože nejde o technickou chybu a nemá spouštět alarm; bez jména klienta. |
+| Technická porucha a obnova | **Očekáváno:** při zamčené DB (jiné spojení drží `BEGIN EXCLUSIVE`, timeout 0,3 s) `approve` → **503**, stav žádosti beze změny; jeden ERROR řádek s časem, operací, typem chyby a `write_outcome=unknown…`. Po uvolnění zámku a ověření stavu → opakování `approve` → 200 `CONFIRMED`. **Skutečně:** `503 {'detail': 'Služba je dočasně nedostupná (databáze)…'}` v 23:12:00; po uvolnění zámku stav `[(1,'10:00','11:00','PENDING_APPROVAL')]`; opakování → `200 CONFIRMED` – shoda. | po uvolnění zámku `SELECT` přes `sqlite3`: žádost `PENDING_APPROVAL` (tj. zápis neproběhl) → teprve pak opakování; po něm `CONFIRMED` | **Ano, ERROR řádek je nezbytný** – z odpovědi 503 se nedá poznat kdy, kde ani proč. Řádek obsahuje: čas, `component=database`, `operation=POST /reservations/<id>/approve`, `error_type=OperationalError`, `detail=…database is locked`, `write_outcome=unknown_verify_db_state_before_retry`. Nesmí obsahovat SQL ani jméno klienta (testováno). **Log neprokázal stav DB** – ten byl ověřen zvlášť. |
+| Restart aplikace | **Očekáváno:** po zastavení a novém startu (nový engine, stejný soubor DB) zůstává `CONFIRMED` rezervace beze změny a další `create` + `approve` projdou. **Skutečně:** stav před zastavením i po novém startu `[(1,'10:00','11:00','CONFIRMED')]`; další `create` + `approve` → `200 CONFIRMED` (id 2) – shoda. **Pozn.:** restart je v testu simulován v jednom procesu (zastavení lifespanu, nový engine nad stejným souborem), proto má `pid` v obou startech stejnou hodnotu. | `SELECT` přes `sqlite3` před zastavením a po startu (identické) + stav po další operaci | **Ano, start a stop:** `app_start pid=… db=…`, `app_stop pid=…` v pořadí start → stop → start → stop. Při násilném ukončení (`kill -9`, výpadek stroje) `app_stop` nevznikne – absence záznamu o zastavení pak sama o sobě signalizuje neřádné ukončení. |
+
+**Relevantní ukázky logu** (z běhu 2026-12-09; cesta k DB zkrácena):
+
+```
+2026-12-09T23:12:00.238 INFO tattoo business_rejection operation=approve_reservation reason=conflict reservation_id=2
+2026-12-09T23:12:00.242 INFO tattoo business_rejection operation=create_reservation reason=conflict resource_id=1
+2026-12-09T23:12:00.606 ERROR tattoo technical_failure component=database operation=POST /reservations/1/approve error_type=OperationalError detail=OperationalError: database is locked write_outcome=unknown_verify_db_state_before_retry
+2026-12-09T23:12:00.643 INFO tattoo app_start pid=55565 db=sqlite:///…/c10_restart.db
+2026-12-09T23:12:00.670 INFO tattoo app_stop pid=55565
+2026-12-09T23:12:00.678 INFO tattoo app_start pid=55565 db=sqlite:///…/c10_restart.db
+```
+
+Úspěšná operace (C10-1) nezanechala žádný aplikační záznam (test ověřuje prázdný seznam). Žádný řádek neobsahuje jméno klienta ani SQL.
+
+**Ruční ověření na běžící instanci přes `uvicorn`** – **NOT RUN** (testy simulují restart a poruchu v testovacím procesu; skutečný restart procesu, `kill -9` a neplatná `DATABASE_URL` zatím nebyly vyzkoušeny):
+
+1. Neplatná konfigurace: `cd src && DATABASE_URL=sqlite:////neexistuje/x.db uvicorn main:app` → očekávám ERROR `operation=startup_init`, aplikace nastartuje a každý požadavek vrací 503; poté start s platnou DB.
+2. Restart: spustit `uvicorn main:app`, potvrdit rezervaci, zastavit Ctrl+C (log `app_stop`), spustit znovu (log `app_start`), `GET /reservations`.
+3. Soubor logu: `LOG_FILE=c10.log uvicorn main:app` – log přežije restart procesu.
+
+### Závěr
+
+- **Které události má smysl logovat:** start/stop procesu, technické poruchy závislostí (DB) a doménová zamítnutí, která jsou auditně zajímavá (konflikt, expirace, protože mění stav). Neloguje se běžný úspěch (stačí odpověď + stav DB + access log) ani validační chyby klienta (špatný čas, mimo pracovní dobu) – byl by to šum.
+- **Co logy skutečně zjistily:** u poruchy čas (23:12:00.606), operaci (`POST /reservations/1/approve`), typ chyby (`OperationalError: database is locked`) a že výsledek zápisu je neznámý; u zamítnutí důvod a ID; u restartu sled `app_start` → `app_stop` → `app_start`. Z logu se **nedalo poznat**, zda se zápis provedl – to ukázal až `sqlite3` dotaz (`PENDING_APPROVAL`).
+- **Co bylo nutné ověřit jinak:** stav databáze (nezávislý `sqlite3` dotaz) – log říká, jak aplikace reagovala, ne zda se zápis skutečně provedl; správnost potvrzení a odmítnutí ověřuje odpověď API a uložený stav.
+- **Omezení:** `requirements.txt` neobsahuje `httpx2`, který novější Starlette pro `TestClient` vyžaduje – doplnit verzi z `pip show httpx2` (riziko R-03, čistá instalace). porucha je simulována zámkem SQLite (reverzibilní, izolovaná DB); úplná nedostupnost serveru DB (PostgreSQL apod.) a víceinstanční provoz **NOT VERIFIED**. Logy zatím nemají korelační ID požadavku.
+
+| Situace | Verdikt |
+|---|---|
+| Úspěšné potvrzení | PASS |
+| Zamítnutá kolize | PASS |
+| Technická porucha a obnova | PASS (porucha simulována zámkem SQLite; úplný výpadek serveru DB nevyzkoušen) |
+| Restart aplikace | PASS (simulovaný restart v jednom procesu; skutečný restart `uvicorn` – NOT RUN) |

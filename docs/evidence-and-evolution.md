@@ -496,3 +496,19 @@ Odpověď obrazovky porovnat s `GET /reservations` a nezávislým readbackem SQL
 - [x] Skutečné výsledky A–D jsou prázdné a označené `NOT RUN`.
 
 **Metoda/metody, které se skutečně provedou v C12:** upřesní cvičící později.
+
+
+---
+
+## C12 — Provedení validace: NOT RUN (BLOCKED)
+
+**Stav: validační studie C12 nebyla provedena.** Zadání vyžaduje alespoň jednoho účastníka mimo tým, který aplikaci nezná. Před termínem odevzdání se žádný takový účastník nepodařilo zajistit, proto je C12 označeno **BLOCKED / NOT RUN**, nikoli PASS. Nevznikla žádná pozorování, odpovědi ani měření a nic z tohoto cvičení se nesmí číst jako validační výsledek.
+
+| Položka | Záznam |
+|---|---|
+| Metoda a otázka | Plánovaná metoda: **A – pozorované uživatelské úlohy** (A1 klient, A2 tatér) podle § C11 → „A — Pozorované uživatelské úlohy“. Otázka: dokáže klient podat srozumitelnou žádost a tatér samostatně rozhodnout, aniž uživatel zamění žádost (`PENDING_APPROVAL`) za potvrzení (`CONFIRMED`)? |
+| Provedení | **NOT RUN** – bez účastníka, bez data, bez testované verze. |
+| Výsledky | Žádné. |
+| Zjištění | Žádná. Tvrzení „uživatel rozliší žádost od potvrzení a tatér rozhodne samostatně“ **není validováno**; opírá se pouze o verifikaci (automatizované testy C08–C10), která není validací pro uživatele. |
+| Rozhodnutí | Připravený protokol C11 a pomocný skript `scripts/c12_helper.py` (seed úlohy A2 přes API a nezávislé čtení SQLite) zůstávají v projektu a lze je použít beze změny. Validaci provést před jakýmkoli skutečným nasazením. |
+| Omezení | Funkčnost z pohledu uživatele (srozumitelnost textu potvrzení, orientace v agendě) je **neověřená**; dosavadní evidence ověřuje jen chování systému, ne zda mu uživatel rozumí. Metody B–D také NOT RUN. |

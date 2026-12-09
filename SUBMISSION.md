@@ -3,10 +3,10 @@
 ## 1. Identification / Identifikace
 
 - Project / reservation domain: Rezervační systém tetovacího studia (tatéři = resources, klient podává žádost, tatér schvaluje) – `docs/intent-and-change.md` § Reservation domain
-- Team / exercise group: Tetovačky / `DOPLNIT skupinu cvičení`
-- Members (name, student ID): Česlárová, Rechbergová, Běčáková, Veselá – `DOPLNIT celá jména a osobní čísla`
+- Team / exercise group: Tetovačky / C05
+- Members (name, student ID): Eliška Česlárová, Eva Rechbergová REC0030, Simona Běčáková BEC0065, Michaela Veselá VES0141
 - Repository URL: https://github.com/Eve-linnx/tattoo_reservation_system
-- Final submitted commit/tag (note any differences from ZIP): `DOPLNIT: git rev-parse --short HEAD po posledním commitu` (ZIP = tento commit; kód aplikace se po `baa8fce` (C10) nezměnil, pozdější commity mění dokumentaci)
+- Final submitted commit/tag (note any differences from ZIP): 21d0dcf (ZIP = tento commit; kód aplikace se po `baa8fce` (C10) nezměnil, pozdější commity mění dokumentaci)
 - Build, run, test instructions (path and section): `README.md` § Instalace a spuštění (kroky 1–3); testy: `cd src && python -m pytest -q` (28 testů); závislosti pevně připnuté v `requirements.txt`
 - Test data/configuration instructions: databáze `tattoo_studio.db` se vytvoří při startu a obsahuje tatéry Jan Novák (id 1) a Elena Křížová (id 2); testy používají izolované soubory v `tmp_path`; `DATABASE_URL` a `LOG_FILE` – `README.md` § Logování a konfigurace
 
@@ -50,7 +50,7 @@
 | C03–C04 — AS-IS, architecture, decisions, design, implementation/conformance | `docs/architecture-and-decisions.md` § C03 A (AS-IS), B–N (TO-BE, ADR-01, delta); `docs/evidence-and-evolution.md` § C03 Architecture Evidence (`test_architecture_service_does_not_depend_on_web_layer`). Samostatná C04 se nevyžaduje |
 | C05 — Detailed design, derived tests, execution and DD/code consistency | `docs/architecture-and-decisions.md` § C05 Detailed Design; `docs/evidence-and-evolution.md` § C05 DD Verification Evidence; tag `v1.0-C05` (`592ec1b`) |
 | C06 — Assessment of another team, received findings and owner disposition | `docs/evidence-and-evolution.md` § C06 (F1–F3, opravy `78c4c87`); `src/test_c06_regression.py` |
-| C07/C08 (CP1) — A Technical Review, B Risks, C Six-slide Status Report | B Risks: `docs/evidence-and-evolution.md` § C07/C08 — B. Risk Assessment (R-01…R-07, I-01…I-04); ověření čistého spuštění: § C07/C08 (P4). **A Technical Review a C Status Report: v repozitáři nejsou, `DOPLNIT přiložením souborů nebo uvést NOT AVAILABLE`** |
+| C07/C08 (CP1) — A Technical Review, B Risks, C Six-slide Status Report | B Risks: `docs/evidence-and-evolution.md` § C07/C08 — B. Risk Assessment (R-01…R-07, I-01…I-04); ověření čistého spuštění: § C07/C08 (P4). **A Technical Review a C Status Report: v repozitáři nejsou, NOT AVAILABLE** |
 | C08 — Controlled Change, baseline tests, impact/options and decision | `docs/intent-and-change.md` § C08 / CR-01; `docs/evidence-and-evolution.md` § C08 Controlled Change (TC-C08-01/02, baseline `230c45b`); `src/test_c08_cases.py`; tag `v1.1-C08` |
 | C09 — Change outcome, review, integration/regression, build/CI, clean checkout, release | `docs/evidence-and-evolution.md` § C09 (Navazující ověření pro CR-01: implementace, `24 passed`); `src/test_c09_cases.py`. **Peer review, clean checkout druhým členem a release tag: NOT RUN, rozhodnutí HOLD** (viz tamtéž) |
 | C10 — Four operational situations, observed outcomes and logs | `docs/evidence-and-evolution.md` § C10 (4× PASS, ukázky logu, závěr); `src/test_c10_cases.py`; `src/logging_config.py`; commit `baa8fce`. Skutečný restart `uvicorn`/`kill -9` NOT RUN |

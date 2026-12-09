@@ -280,10 +280,10 @@ Reporting baseline: `230c45b` (2026-11-05). Klasifikace: L × I (1–2 LOW, 3–
 
 ## C10 — Provozní situace a logy
 
-**Testovaný commit:** `<DOPLNIT: git rev-parse --short HEAD po commitu změn C10>`
+**Testovaný commit:** `baa8fce` (kód a testy C10; celá sada `pytest`: 28 passed, 2026-12-09). Pozdější commit mění jen dokumentaci, `requirements.txt` a `.gitignore`, ne testovaný kód.
 **Prostředí:** lokálně, izolované soubory SQLite v `tmp_path` (testovací data, žádná produkční DB), lokální čas studia.
 **Příkaz:** `cd src && pytest -v -s test_c10_cases.py` (výpis skutečných odpovědí, stavu z DB a řádků logu).
-**Stav provedení:** `4 passed` (2026-12-09, macOS, Python 3.13.1, pytest 9.1.1). Do prostředí bylo nutné doinstalovat `httpx2` (vyžaduje ho `starlette.testclient`; jinak chyba už při importu testu) – viz poznámka níže.
+**Stav provedení:** `4 passed` (2026-12-09, macOS, Python 3.13.1, pytest 9.1.1). Do prostředí bylo nutné doinstalovat `httpx2` (vyžaduje ho `starlette.testclient`; jinak chyba už při importu testu) – verze 2.18.1 je nově připnutá v `requirements.txt`.
 
 ### Změny v kódu kvůli C10 (minimální)
 
@@ -329,7 +329,7 @@ Reporting baseline: `230c45b` (2026-11-05). Klasifikace: L × I (1–2 LOW, 3–
 - **Které události má smysl logovat:** start/stop procesu, technické poruchy závislostí (DB) a doménová zamítnutí, která jsou auditně zajímavá (konflikt, expirace, protože mění stav). Neloguje se běžný úspěch (stačí odpověď + stav DB + access log) ani validační chyby klienta (špatný čas, mimo pracovní dobu) – byl by to šum.
 - **Co logy skutečně zjistily:** u poruchy čas (23:12:00.606), operaci (`POST /reservations/1/approve`), typ chyby (`OperationalError: database is locked`) a že výsledek zápisu je neznámý; u zamítnutí důvod a ID; u restartu sled `app_start` → `app_stop` → `app_start`. Z logu se **nedalo poznat**, zda se zápis provedl – to ukázal až `sqlite3` dotaz (`PENDING_APPROVAL`).
 - **Co bylo nutné ověřit jinak:** stav databáze (nezávislý `sqlite3` dotaz) – log říká, jak aplikace reagovala, ne zda se zápis skutečně provedl; správnost potvrzení a odmítnutí ověřuje odpověď API a uložený stav.
-- **Omezení:** `requirements.txt` neobsahuje `httpx2`, který novější Starlette pro `TestClient` vyžaduje – doplnit verzi z `pip show httpx2` (riziko R-03, čistá instalace). porucha je simulována zámkem SQLite (reverzibilní, izolovaná DB); úplná nedostupnost serveru DB (PostgreSQL apod.) a víceinstanční provoz **NOT VERIFIED**. Logy zatím nemají korelační ID požadavku.
+- **Omezení:** porucha je simulována zámkem SQLite (reverzibilní, izolovaná DB); úplná nedostupnost serveru DB (PostgreSQL apod.) a víceinstanční provoz **NOT VERIFIED**. Logy zatím nemají korelační ID požadavku.
 
 | Situace | Verdikt |
 |---|---|
